@@ -17,11 +17,6 @@ test('GTIN validation and QR handling never navigate or interpret arbitrary URLs
   assert.deepEqual(core.codePayload('{"marca":"Cerveza prueba","volumen":"330 ml"}'),{fields:{brand:'Cerveza prueba',format:'',cl:33}});
   assert.deepEqual(core.codePayload('null'),{unsupported:true});
 });
-test('OCR proposes visible data only and leaves unknown format empty', () => {
-  assert.deepEqual(core.labelFields('ESTRELLA GALICIA\nEspecial\n330 ml\npor 100 ml\n43 kcal'),{brand:'Estrella Galicia',cl:33,format:''});
-  assert.deepEqual(core.labelFields('123\n4,5%'),{brand:'',cl:null,format:''});
-  assert.equal(core.labelFields('Cerveza Artesana\nBotella\n50 cl').format,'Botella');
-});
 test('catalog mapping does not import multipack total, bar price, or kcal per 100g as per 100ml', () => {
   const p = core.productFields({brands:'Marca',product_name:'Especial',quantity:'6 x 330 ml',product_quantity:1980,product_quantity_unit:'ml',nutriments:{'energy-kcal_100g':43},packaging:'en:cans'});
   assert.deepEqual(p,{brand:'Marca · Especial',cl:33,format:'Lata',kcal:null});
@@ -91,11 +86,17 @@ test('closing while camera permission is pending releases the stream once it sta
   get('editor').open=false;get('editor').listeners.close();start();await running;
   assert.equal(stopped,1);assert.equal(cleared,1);assert.equal(get('saveBeer').disabled,false);
 });
-test('label OCR receives the local file and releases its worker',async()=>{
-  const {get,sandbox}=setup(()=>{throw Error('Photo must not be fetched');});let terminated=0,received;
-  sandbox.window.Tesseract=sandbox.Tesseract={async createWorker(){return{async recognize(file){received=file;return{data:{text:'MAHOU\nLata\n330 ml'}};},async terminate(){terminated++;}};}};
-  const file={name:'label.jpg'};get('label-photo').onchange({target:{files:[file],value:'photo'}});
-  for(let i=0;i<20&&get('saveBeer').disabled;i++) await new Promise(r=>setTimeout(r,1));
-  assert.equal(received,file);assert.equal(get('beer').elements.brand.value,'Mahou');assert.equal(get('beer').elements.cl.value,33);
-  assert.equal(terminated,1);assert.equal(get('label-result').hidden,false);
+test('a product QR with uppercase EAN or GS1 padding looks up only the retail number',async()=>{
+  for(const qr of ['https://example.org/a?EAN13=3017624010701','https://example.org/01/03017624010701/10/lot']){
+    let url;const {get}=setup(async u=>{url=u;return {ok:false,status:404};});
+    get('barcode-number').value=qr;await get('lookup-code').onclick();
+    assert.match(url,/^https:\/\/world\.openfoodfacts\.org\/api\/v2\/product\/3017624010701\?/);
+    assert.match(get('scan-status').textContent,/No encontramos/);
+  }
+});
+test('a promotional QR leaves manual fields intact and suggests the barcode',async()=>{
+  const {get}=setup(()=>{throw Error('Must not fetch');});
+  get('barcode-number').value='https://example.org/promo';await get('lookup-code').onclick();
+  assert.match(get('scan-status').textContent,/barras del envase/);
+  assert.equal(get('beer').elements.brand.value,'old');assert.equal(get('saveBeer').disabled,false);
 });

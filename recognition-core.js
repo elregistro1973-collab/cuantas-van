@@ -23,9 +23,13 @@
     if (direct) return { code: direct };
     try {
       const url = new URL(source);
-      // Extract a GTIN or an OFF product ID; never navigate to scanned URLs.
-      const match = url.pathname.match(/\/(?:01|product|producto|produit)\/(\d{8,14})(?:\/|$)/);
-      const code = barcode(match?.[1] || url.searchParams.get('gtin') || '');
+      if (!['https:', 'http:'].includes(url.protocol)) return { unsupported: true };
+      // Only product identifiers are sent to the catalog, never the scanned URL.
+      const match = url.pathname.match(/\/(?:01|product|producto|produit|gtin|ean)\/(\d{8,14})(?:\/|$)/i);
+      let code = barcode(match?.[1] || '');
+      for (const [key, value] of url.searchParams) {
+        if (!code && /^(?:gtin(?:8|12|13|14)?|ean(?:8|13)?|barcode|upc|01)$/i.test(key)) code = barcode(value);
+      }
       return code ? { code } : { unsupported: true };
     } catch { /* May be a QR with explicit product fields. */ }
     try {
@@ -37,14 +41,6 @@
       fields.cl = data.cl != null && Number(data.cl) > 0 && Number(data.cl) <= 500 ? Number(data.cl) : volumeCl(data.volume || data.volumen || '');
       return fields.brand || fields.cl ? { fields } : { unsupported: true };
     } catch { return { unsupported: true }; }
-  }
-  function labelFields(text) {
-    const lines = String(text).split(/\n/).map(s => s.trim()).filter(Boolean);
-    const brands = ['Estrella Galicia', 'Estrella Damm', 'Voll-Damm', 'Mahou', 'Alhambra', 'Cruzcampo', 'Heineken', 'San Miguel', 'Amstel', 'Guinness', 'Corona', 'Budweiser', 'Paulaner', 'Leffe', 'BrewDog'];
-    const brand = brands.find(b => text.toLowerCase().includes(b.toLowerCase())) ||
-      lines.find(s => /[a-záéíóúñ]{3}/i.test(s) && !/ingred|nutri|kcal|energ|conserv|consum|elabor|contiene|alcohol|www\.|https?:|\d+\s*(?:ml|cl|%)/i.test(s)) || '';
-    return { brand: brand.slice(0, 80), cl: volumeCl(String(text).slice(0, 10000)),
-      format: /\b(lata|can)\b/i.test(text) ? 'Lata' : /\b(botella|bottle)\b/i.test(text) ? 'Botella' : '' };
   }
   function productFields(p) {
     const brand = clean(p.brands), name = clean(p.product_name_es || p.product_name);
@@ -62,7 +58,7 @@
     };
   }
   function portraitStage(count) { return Math.min(7, Math.max(0, Math.floor(Number(count) || 0))); }
-  const api = { volumeCl, barcode, codePayload, labelFields, productFields, portraitStage };
+  const api = { volumeCl, barcode, codePayload, productFields, portraitStage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.BeerRecognition = api;
 })(globalThis);

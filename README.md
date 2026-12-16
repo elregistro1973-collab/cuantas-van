@@ -12,7 +12,7 @@ App personal para apuntar cervezas y comprobar la cuenta del bar, con identifica
 - `styles.css`: colores, tamaños y diseño adaptable.
 - `app.js`: contador, ticket, historial y gestión de la foto.
 - `portrait.js`: caricatura progresiva y vista previa.
-- `recognition-core.js`: interpretación de códigos, etiquetas y datos del catálogo.
+- `recognition-core.js`: interpretación de códigos y datos del catálogo.
 - `recognition.js`: cámara, lectura de imágenes y consulta de productos.
 - `Cuantas-van.html`: copia original conservada como referencia.
 
@@ -32,22 +32,21 @@ Después abre http://127.0.0.1:8000 en tu navegador. Recarga la página tras cad
 
 ## Datos
 
-Los datos y la foto se guardan en el almacenamiento local del navegador con la clave `cuantas-van-v1`. El retrato y la etiqueta no se suben a un servidor. Al identificar un código se envía ese identificador al catálogo Open Food Facts. Usar otro navegador, dirección o puerto puede mostrar un almacenamiento distinto. La copia original se conserva intacta.
+Los datos y la foto se guardan en el almacenamiento local del navegador con la clave `cuantas-van-v1`. El retrato y la imagen del código no se suben a un servidor. Al identificar un código se envía ese identificador al catálogo Open Food Facts. Usar otro navegador, dirección o puerto puede mostrar un almacenamiento distinto. La copia original se conserva intacta.
 
 ## Identificar una cerveza
 
-Desde «Escanear cerveza o fotografiar etiqueta» o desde el formulario de cerveza:
+Desde «Escanear código de barras o QR» o desde el formulario de cerveza:
 
 - Escaneo en directo de códigos de barras y QR con la cámara trasera.
 - Lectura de un código desde una foto, también si no está disponible la cámara en directo.
-- Foto de etiqueta con OCR local: propone la marca y el volumen legibles. Es aproximado, no reconocimiento visual de logotipos ni una identificación garantizada del producto.
 - Introducción manual del código y edición manual de todos los datos.
 
 Los códigos se consultan en [Open Food Facts](https://world.openfoodfacts.org), base colaborativa bajo ODbL; la cobertura puede ser incompleta. Los QR compatibles contienen un GTIN (incluidos enlaces GS1 Digital Link), un enlace de producto con identificador, o un JSON con `brand`/`marca`, `format`/`formato` y `cl`/`volume`/`volumen`. No se abren enlaces escaneados. Un QR de una web o carta no identifica necesariamente una cerveza.
 
 Los datos se revisan antes de guardar. La identificación borra los datos del producto anterior y deja el precio en blanco. No se interpreta el volumen total de un pack como una cerveza cuando se detecta la ambigüedad. Las calorías sin una base explícita de 100 ml se dejan vacías.
 
-El lector carga `html5-qrcode@2.3.8` y `tesseract.js@5.1.1` desde jsDelivr solo al solicitar su uso. El OCR descarga también el motor y los idiomas español/inglés; necesita conexión en su primera carga, aunque procesa la foto localmente. La identificación depende de red, permisos y capacidades del navegador. El contador y la entrada manual siguen funcionando sin estos servicios. Para publicar como app, habrá que empaquetar estos recursos y probar la cámara en dispositivos reales.
+El lector carga `html5-qrcode@2.3.8` desde jsDelivr bajo demanda. La identificación depende de red, permisos y capacidades del navegador. El contador y la entrada manual siguen funcionando sin estos servicios. Para publicar como app, habrá que empaquetar estos recursos y probar la cámara en dispositivos reales.
 
 La cámara en directo requiere un contexto seguro y permiso. La cámara se detiene al cerrar el formulario, ocultar la página, detener el lector o leer un código. Cuando no está disponible se ofrecen foto y entrada manual.
 
@@ -65,9 +64,9 @@ El deslizador permite probar las ocho expresiones sin modificar el ticket. La de
 node --test tests/*.test.cjs
 ```
 
-Pruebas de volúmenes, códigos, datos incompletos, QR, resultados tardíos, cierre durante permisos de cámara y liberación del lector/OCR. Las integraciones externas están simuladas en estas pruebas; queda pendiente validación con cámara, catálogo y etiquetas reales en Safari iOS y Chrome Android.
+Pruebas de volúmenes, códigos, datos incompletos, QR, resultados tardíos, cierre durante permisos de cámara y liberación del lector. Las integraciones externas están simuladas en estas pruebas; queda pendiente validación con cámara, catálogo y códigos reales en Safari iOS y Chrome Android.
 
-Documentación utilizada: [html5-qrcode](https://scanapp.org/html5-qrcode-docs/docs/intro), [Tesseract.js](https://github.com/naptha/tesseract.js/blob/master/docs/api.md), [API Open Food Facts](https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/).
+Documentación utilizada: [html5-qrcode](https://scanapp.org/html5-qrcode-docs/docs/intro), [API Open Food Facts](https://openfoodfacts.github.io/openfoodfacts-server/api/tutorial-off-api/).
 
 ## Bares e historial
 

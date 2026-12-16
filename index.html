@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="app-version" content="2026.11.25.1">
+  <meta name="app-version" content="2026.12.16.1">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141416">
   <title>¿Cuántas van?</title>
@@ -11,11 +11,11 @@
   <link rel="manifest" href="./manifest.webmanifest?v=7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Cuántas van">
-  <link rel="stylesheet" href="./styles.css?v=9">
-  <script src="./recognition-core.js?v=2" defer></script>
+  <link rel="stylesheet" href="./styles.css?v=10">
+  <script src="./recognition-core.js?v=3" defer></script>
   <script src="./portrait.js?v=3" defer></script>
   <script src="./app.js?v=8" defer></script>
-  <script src="./recognition.js?v=2" defer></script>
+  <script src="./recognition.js?v=3" defer></script>
   <script src="./updates.js?v=1" defer></script>
 </head>
 <body>
@@ -62,19 +62,18 @@
 <form id="beer">
 <h2 id="beer-editor-title">Tu cerveza</h2>
 <p class="scan-intro">Todo es opcional. Sin datos: «Cerveza» y 0 €. Puedes completarlo después desde el ticket.</p>
-<details id="recognition-panel" class="recognition-panel"><summary>Escanear código o fotografiar etiqueta</summary>
+<details id="recognition-panel" class="recognition-panel"><summary>Escanear código de barras o QR</summary>
 <div id="recognition-tools" class="recognition-tools">
   <div class="scan-actions">
     <button type="button" id="scan-camera" data-recognition-action><span aria-hidden="true">▥</span><strong>Escanear</strong><small>Barras o QR</small></button>
-    <label class="scan-file"><span aria-hidden="true">▧</span><strong>Foto de etiqueta</strong><small>Leer marca y volumen</small><input id="label-photo" type="file" accept="image/*" capture="environment" data-recognition-action></label>
+    <label class="scan-file"><span aria-hidden="true">▧</span><strong>Desde el carrete</strong><small>Imagen del código</small><input id="code-photo" type="file" accept="image/*" aria-label="Elegir imagen de un código de barras o QR" data-recognition-action></label>
   </div>
-  <label class="code-file">O elegir una foto del código<input id="code-photo" type="file" accept="image/*" capture="environment" data-recognition-action></label>
+  <p class="scan-privacy">Para identificar la cerveza, usa las barras del envase. Algunos QR solo llevan a una web.</p>
   <div id="reader"></div>
   <button type="button" id="stop-scan" class="secondary full" hidden>Cerrar cámara</button>
   <details class="manual-code"><summary>Introducir el código a mano</summary><div class="row"><input id="barcode-number" type="text" inputmode="numeric" maxlength="14" placeholder="Números bajo las barras" aria-label="Código de barras" data-recognition-action><button type="button" id="lookup-code" data-recognition-action>Buscar</button></div></details>
   <output id="scan-status" role="status" aria-live="polite"></output>
-  <details id="label-result" hidden><summary>Ver texto leído</summary><pre id="label-text"></pre></details>
-  <small class="scan-privacy">La foto se lee en tu dispositivo. El código se consulta en <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (ODbL). La identificación necesita conexión.</small>
+  <small class="scan-privacy">La imagen se lee en tu dispositivo. Solo el número de producto se consulta en <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener noreferrer">Open Food Facts</a> (ODbL). La identificación necesita conexión.</small>
 </div>
 </details>
 <label>Marca y variedad<input name="brand" maxlength="80" placeholder="Cerveza">
