@@ -18,8 +18,27 @@
     if(!points) throw new Error('No face');
     function feature(a,b,top,bottom){const p=points[a],q=points[b];return {x:(p.x+q.x)/2,y:(p.y+q.y)/2,w:Math.hypot(p.x-q.x,p.y-q.y),h:Math.max(.012,Math.hypot(points[top].x-points[bottom].x,points[top].y-points[bottom].y)/2)};}
     const eyes=[feature(33,133,159,145),feature(362,263,386,374)].sort((a,b)=>a.x-b.x);
-    return {left:eyes[0],right:eyes[1],mouth:feature(61,291,13,14)};
+    return {left:eyes[0],right:eyes[1],nose:{x:points[1].x,y:points[1].y},mouth:feature(61,291,13,14)};
   };
+  function blushNose(ctx,n,{left,right,nose,mouth},span){
+    if(!n || !span)return;
+    // Older selfies and manual calibration only have eyes and mouth.
+    const tip=nose || {
+      x:.2*(left.x+right.x)+.6*mouth.x,
+      y:.2*(left.y+right.y)+.6*mouth.y
+    };
+    ctx.save();
+    ctx.translate(tip.x,tip.y);
+    ctx.rotate(Math.atan2(right.y-left.y,right.x-left.x));
+    ctx.scale(span*.32,span*.25);
+    const glow=ctx.createRadialGradient(0,0,0,0,0,1);
+    glow.addColorStop(0,`rgba(246,28,34,${n*.09})`);
+    glow.addColorStop(.45,`rgba(244,38,38,${n*.065})`);
+    glow.addColorStop(1,'rgba(244,38,38,0)');
+    ctx.fillStyle=glow;
+    ctx.fillRect(-1,-1,2,2);
+    ctx.restore();
+  }
   // Inverse mapping in face coordinates. Outside each feature support it is identity.
   function sourcePoint(x,y,n,f) {
     if(!n)return [x,y];
@@ -53,7 +72,7 @@
     }
     return [sx,sy];
   }
-  window.BeerPortrait={sourcePoint,fallback};
+  window.BeerPortrait={sourcePoint,fallback,blushNose};
   function warped(image,n,f){
     const key=JSON.stringify(f);let record=cache.get(image);
     if(!record||record.key!==key){record={key,frames:[]};cache.set(image,record);}
@@ -82,6 +101,7 @@
       const cx=(f.left.x+f.right.x)/2,cy=(f.left.y+f.right.y)/2+span*.40;
       ctx.scale(1/crop,1/crop);ctx.translate(-clamp(cx-crop/2,0,1-crop),-clamp(cy-crop/2,0,1-crop));
       ctx.drawImage(warped(image,n,f),0,0,1,1);
+      blushNose(ctx,n,f,span);
     }
     else{
       ctx.fillStyle='#ffbc42';ctx.beginPath();ctx.ellipse(.5,.52,.36,.40,0,0,Math.PI*2);ctx.fill();
