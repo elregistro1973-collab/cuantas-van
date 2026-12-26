@@ -22,61 +22,71 @@
       .map(i=>({x:points[i].x,y:points[i].y}));
     return {outline,left:eyes[0],right:eyes[1],nose:{x:points[1].x,y:points[1].y},mouth:feature(61,291,13,14)};
   };
-  // Build once per photo. Feather the tint inward from the detected face oval.
-  function faceMask({left,right,mouth,outline}){
+  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  // Weight the original skin pixels before moving them with the expression.
+  function skinMask({left,right,mouth,nose,outline},data,size){
+    const mask=new Float32Array(size*size);
     const dx=right.x-left.x,dy=right.y-left.y,span=Math.hypot(dx,dy);
-    if(!span)return ()=>0;
+    if(!span)return mask;
     const cx=(left.x+right.x)/2,cy=(left.y+right.y)/2;
-    const height=clamp(((mouth.y-cy)*dx-(mouth.x-cx)*dy)/span,span*.65,span*1.1);
+    const local=p=>[((p.x-cx)*dx+(p.y-cy)*dy)/span**2,
+                    ((p.y-cy)*dx-(p.x-cx)*dy)/span**2];
+    const [mx,my]=local(mouth),h=clamp(my,.65,1.1);
+    const [nx,ny]=nose?local(nose):[mx*.6,h*.6];
+    // Sample both cheeks and the forehead in the selfie's own lighting.
+    const reds=[],blues=[],levels=[];
+    for(const [u,v] of [[-.48,.41],[.48,.41],[0,-.46]]){
+      for(let i=-2;i<=2;i++)for(let k=-2;k<=2;k++){
+        const x=Math.round((cx+dx*(u+i*.05)-dy*(v+k*.05))*size);
+        const y=Math.round((cy+dy*(u+i*.05)+dx*(v+k*.05))*size);
+        if(x<0||x>=size||y<0||y>=size)continue;
+        const j=4*(y*size+x),r=data[j],g=data[j+1],b=data[j+2],sum=r+g+b;
+        if(sum<36||sum>729)continue;
+        reds.push(r/sum);blues.push(b/sum);levels.push(sum);
+      }
+    }
+    const median=(a,defaultValue)=>a.sort((a,b)=>a-b)[a.length>>1]??defaultValue;
+    const red=median(reds,.4),blue=median(blues,.26),level=median(levels,390);
     const edges=outline?.map((a,i)=>{
       const b=outline[(i+1)%outline.length],vx=b.x-a.x,vy=b.y-a.y;
-      const length=Math.hypot(vx,vy)||1;
-      const sign=vx*(cy-a.y)-vy*(cx-a.x)<0?-1:1;
-      return {x:a.x,y:a.y,nx:-sign*vy/length,ny:sign*vx/length};
-    });
-    return (x,y)=>{
-      const u=((x-cx)*dx+(y-cy)*dy)/span;
-      const v=((y-cy)*dx-(x-cx)*dy)/span;
-      let fade=1;
+      const len=Math.hypot(vx,vy)*span;
+      if(!len)return null;
+      const sign=Math.sign(vx*(cy-a.y)-vy*(cx-a.x));
+      return {x:a.x,y:a.y,nx:-sign*vy/len,ny:sign*vx/len};
+    }).filter(Boolean);
+    for(let i=0;i<mask.length;i++){
+      const x=(i%size)/size,y=Math.floor(i/size)/size;
+      const [u,v]=local({x,y});
+      if(Math.abs(u)>1.5||Math.abs(v)>2)continue;
+      // Broad transition to zero, also for older photos without an outline.
+      let fade;
       if(edges?.length){
-        for(const e of edges){
-          const d=(x-e.x)*e.nx+(y-e.y)*e.ny;
-          if(d<=0)return 0;
-          fade=Math.min(fade,d/(span*.20));
-        }
+        let distance=1;
+        for(const e of edges)distance=Math.min(distance,(x-e.x)*e.nx+(y-e.y)*e.ny);
+        fade=smooth(distance/.62);
       }else{
-        // Estimate a tilted oval for older photos and manually placed markers.
-        const r=(u/(span*1.09))**2+((v-height*.26)/(height*1.43))**2;
-        fade=clamp((1-r)*2.5,0,1);
+        const radius=((u-mx*.35)/1.13)**2+((v-h*.26)/(h*1.52))**2;
+        fade=smooth(1-radius);
       }
-      const eyes=weight(Math.abs(u)-span*.5,v,span*.34,span*.16);
-      return fade*fade*(3-2*fade)*(1-.9*eyes);
-    };
+      if(!fade)continue;
+      const j=4*i,r=data[j],g=data[j+1],b=data[j+2],sum=r+g+b;
+      if(!sum)continue;
+      const chroma=((r/sum-red)/.078)**2+((b/sum-blue)/.075)**2;
+      const skin=Math.exp(-.65*chroma)*smooth(sum/(level*.72))*smooth((765-sum)/120);
+      const eyes=weight(Math.abs(u)-.5,v,.41,.235);
+      const lips=weight(u-mx,v-my,mouth.w/span*.68,.19);
+      const cheeks=Math.exp(-(((Math.abs(u)-.54)/.52)**2+((v-.43)/.48)**2));
+      const bridge=Math.exp(-(((u-nx)/.27)**2+((v-ny+.10)/.49)**2));
+      mask[i]=fade*skin*(1-.98*eyes)*(1-.9*lips)*(.61+.45*cheeks+.46*bridge);
+    }
+    return mask;
   }
   function tintFace(data,j,amount){
-    // Retain shadows and skin texture while shifting the colour towards red.
-    data[j]+=(255-data[j])*amount*.75;
-    data[j+1]*=1-amount*.78;
-    data[j+2]*=1-amount*.67;
-  }
-  function blushNose(ctx,n,{left,right,nose,mouth},span){
-    if(!n || !span)return;
-    // Older selfies and manual calibration only have eyes and mouth.
-    const tip=nose || {
-      x:.2*(left.x+right.x)+.6*mouth.x,
-      y:.2*(left.y+right.y)+.6*mouth.y
-    };
-    ctx.save();
-    ctx.translate(tip.x,tip.y);
-    ctx.rotate(Math.atan2(right.y-left.y,right.x-left.x));
-    ctx.scale(span*.32,span*.25);
-    const glow=ctx.createRadialGradient(0,0,0,0,0,1);
-    glow.addColorStop(0,`rgba(246,28,34,${n*.09})`);
-    glow.addColorStop(.45,`rgba(244,38,38,${n*.065})`);
-    glow.addColorStop(1,'rgba(244,38,38,0)');
-    ctx.fillStyle=glow;
-    ctx.fillRect(-1,-1,2,2);
-    ctx.restore();
+    // Adjust channel contrast instead of painting a flat colour over the skin.
+    const r=data[j],g=data[j+1],b=data[j+2];
+    data[j]=r+amount*.95*r*(1-r/255);
+    data[j+1]=g-amount*.73*g*(1-g/300);
+    data[j+2]=b-amount*.51*b*(1-b/300);
   }
   // Inverse mapping in face coordinates. Outside each feature support it is identity.
   function sourcePoint(x,y,n,f) {
@@ -111,7 +121,7 @@
     }
     return [sx,sy];
   }
-  window.BeerPortrait={sourcePoint,fallback,blushNose,faceMask,tintFace};
+  window.BeerPortrait={sourcePoint,fallback,skinMask,tintFace};
   function warped(image,n,f){
     const key=JSON.stringify(f);let record=cache.get(image);
     if(!record||record.key!==key){record={key,frames:[]};cache.set(image,record);}
@@ -119,17 +129,14 @@
     const size=320,tile=document.createElement('canvas');tile.width=tile.height=size;
     const ctx=tile.getContext('2d',{willReadFrequently:true});ctx.drawImage(image,0,0,size,size);
     if(n){const src=ctx.getImageData(0,0,size,size),out=ctx.createImageData(size,size);
-      if(!record.mask){
-        const mask=faceMask(f);
-        record.mask=new Float32Array(size*size);
-        for(let y=0;y<size;y++)for(let x=0;x<size;x++)record.mask[y*size+x]=mask(x/size,y/size);
+      if(!record.mask)record.mask=skinMask(f,src.data,size);
+      for(let i=0;i<record.mask.length;i++){
+        if(record.mask[i])tintFace(src.data,i*4,record.mask[i]*n/7);
       }
       for(let y=0;y<size;y++)for(let x=0;x<size;x++){
         const p=sourcePoint(x/size,y/size,n,f),px=clamp(p[0]*size,0,size-1),py=clamp(p[1]*size,0,size-1);
         const x0=Math.floor(px),y0=Math.floor(py),x1=Math.min(x0+1,size-1),y1=Math.min(y0+1,size-1),tx=px-x0,ty=py-y0,j=(y*size+x)*4;
         for(let c=0;c<3;c++)out.data[j+c]=(src.data[(y0*size+x0)*4+c]*(1-tx)+src.data[(y0*size+x1)*4+c]*tx)*(1-ty)+(src.data[(y1*size+x0)*4+c]*(1-tx)+src.data[(y1*size+x1)*4+c]*tx)*ty;
-        const amount=record.mask[y*size+x]*n/7;
-        if(amount)tintFace(out.data,j,amount);
         out.data[j+3]=255;
       }ctx.putImageData(out,0,0);
     }
@@ -147,7 +154,6 @@
       const cx=(f.left.x+f.right.x)/2,cy=(f.left.y+f.right.y)/2+span*.40;
       ctx.scale(1/crop,1/crop);ctx.translate(-clamp(cx-crop/2,0,1-crop),-clamp(cy-crop/2,0,1-crop));
       ctx.drawImage(warped(image,n,f),0,0,1,1);
-      blushNose(ctx,n,f,span);
     }
     else{
       ctx.fillStyle='#ffbc42';ctx.beginPath();ctx.ellipse(.5,.52,.36,.40,0,0,Math.PI*2);ctx.fill();
@@ -155,8 +161,8 @@
       for(const [i,x] of [.36,.64].entries()){ctx.beginPath();if(n>=6||(n===3&&i===0)){ctx.moveTo(x-.055,.42);ctx.quadraticCurveTo(x,.46,x+.055,.42);}else ctx.ellipse(x,.41,.026,.035,0,0,Math.PI*2);ctx.stroke();}
       ctx.beginPath();if(n===7)ctx.ellipse(.5,.66,.035,.05,0,0,Math.PI*2);else {ctx.moveTo(.37,.62);ctx.quadraticCurveTo(.5,.70+n*.01,.63,.62);}ctx.stroke();
     }
-    if(n>=2){const span=f.right.x-f.left.x;for(const e of [f.left,f.right]){
-      const x=e.x,y=e.y+span*.48,r=span*.34,g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(255,99,100,${n===7 && !image ? .12 : .10+n*.023})`);g.addColorStop(1,'rgba(255,99,100,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+    if(!image&&n>=2){const span=f.right.x-f.left.x;for(const e of [f.left,f.right]){
+      const x=e.x,y=e.y+span*.48,r=span*.34,g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,`rgba(255,99,100,${n===7 ? .12 : .10+n*.023})`);g.addColorStop(1,'rgba(255,99,100,0)');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
     }}
     ctx.restore();ctx.restore();
     if(n===7){ctx.font='bold .13px sans-serif';ctx.fillStyle='#fff2cf';ctx.strokeStyle='#29252a';ctx.lineWidth=.014;for(const [t,x,y,k]of [['z',.72,.33,.085],['z',.80,.23,.11],['Z',.87,.12,.14]]){ctx.font=`bold ${k}px sans-serif`;ctx.strokeText(t,x,y);ctx.fillText(t,x,y);}}
