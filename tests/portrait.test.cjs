@@ -46,3 +46,24 @@ test('nose blush follows the tip, intensifies through sleep and reverses on undo
   assert.equal(draw(3,f).tip.x,.5);
   assert.ok(Math.abs(draw(3,f).tip.y-.568)<1e-8);
 });
+test('full face flush covers forehead, cheeks and chin, sparing eyes and background',()=>{
+  const {faceMask,tintFace}=sandbox.window.BeerPortrait;
+  const outline=Array.from({length:36},(_,i)=>({x:.5+.32*Math.cos(i*Math.PI/18),y:.48+.4*Math.sin(i*Math.PI/18)}));
+  for(const mask of [faceMask(f),faceMask({...f,outline})]){
+    assert.equal(mask(.01,.5),0);
+    assert.equal(mask(.5,.99),0);
+    assert.ok(mask(.35,.4)<.15);
+    for(const [x,y] of [[.5,.2],[.29,.55],[.71,.55],[.5,.78]]){
+      assert.ok(mask(x,y)>.7);
+      let prev=-1;
+      for(let n=0;n<=7;n++){
+        const rgb=new Uint8ClampedArray([150,112,94]);
+        tintFace(rgb,0,mask(x,y)*n/7);
+        if(!n)assert.deepEqual([...rgb],[150,112,94]);
+        assert.ok(rgb[0]-rgb[1]>prev);
+        prev=rgb[0]-rgb[1];
+      }
+      assert.ok(prev>150);
+    }
+  }
+});
